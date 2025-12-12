@@ -106,14 +106,14 @@ async def fetch_data_bulk():
             SELECT Id,DMP_Email__c, DMP_Phone__c
             FROM DMP_Contact__c
         """
-        contact_data = bulk_query(soql_contact, limit=5)
+        contact_data = bulk_query(soql_contact, limit=500000)
         save_to_csv({"records": contact_data}, "DMP_Contact333.csv")
 
         soql_account = """
             SELECT Id,DMP_Industry__c, DMP_Annual_Revenue__c
             FROM DMP_Account__c
         """
-        account_data = bulk_query(soql_account, limit=5)
+        account_data = bulk_query(soql_account, limit=500000)
         save_to_csv({"records": account_data}, "DMP_Account333.csv")
 
         end_time = time.time()
@@ -127,7 +127,7 @@ async def fetch_data_bulk():
     except Exception as e:
         return {"error": str(e)}
 
-# @app.get("/fetch-data-bulk")
+# @backend.get("/fetch-data-bulk")
 # async def fetch_data_bulk():
 #     try:
 #         # -------------------------------
@@ -179,7 +179,7 @@ async def fetch_data():
         return {"error": str(e)}
 
 
-# @app.get("/bulk-fetch-data")
+# @backend.get("/bulk-fetch-data")
 # async def fetch_data():
 #     try:
 #         # Step 1: Get access token from Salesforce
@@ -205,7 +205,7 @@ async def fetch_data():
 #     except Exception as e:
 #         return {"error": str(e)}
 
-# @app.get("/bulk-fetch-data")
+# @backend.get("/bulk-fetch-data")
 # async def fetch_data():
 #     try:
 #         # Step 1: Get access token from Salesforce
@@ -237,7 +237,7 @@ async def fetch_data():
 #         # In case of errors, return the error message
 #         return {"error": str(e)}
 
-# @app.get("/fetch-all-objects")
+# @backend.get("/fetch-all-objects")
 # async def fetch_all_objects_route():
 #     """Fetch all objects available in Salesforce."""
 #     try:
@@ -253,7 +253,7 @@ async def fetch_data():
 #         return {"error": str(e)}
 #
 #
-# @app.get("/fetch-object-names")
+# @backend.get("/fetch-object-names")
 # async def fetch_object_names_route():
 #     """Fetch only the names of all objects available in Salesforce."""
 #     try:
@@ -268,7 +268,7 @@ async def fetch_data():
 #     except Exception as e:
 #         return {"error": str(e)}
 #
-# @app.get("/fetch-custom-object-names")
+# @backend.get("/fetch-custom-object-names")
 # async def fetch_custom_object_names_route():
 #     """Fetch only the names of custom objects available in Salesforce."""
 #     try:
@@ -283,7 +283,7 @@ async def fetch_data():
 #     except Exception as e:
 #         return {"error": str(e)}
 #
-# @app.get("/fetch-object-fields/{object_name}")
+# @backend.get("/fetch-object-fields/{object_name}")
 # async def fetch_object_fields_route(object_name: str):
 #     """Fetch the fields of a specific Salesforce object."""
 #     try:
