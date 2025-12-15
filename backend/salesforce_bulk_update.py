@@ -1,85 +1,68 @@
 import httpx
+import csv
 import time
-import pandas as pd
-from .salesforce import get_access_token, INSTANCE_URL, API_VERSION
+from backend.salesforce import get_salesforce_session, API_VERSION
 
 
-def bulk_update_from_csv(object_api_name: str, csv_path: str):
+def bulk_update_from_csv(
+    object_name: str,
+    csv_file_path: str,
+    operation: str = "update"
+):
     """
-    Bulk API 2.0 UPDATE job:
-    - object_api_name = "DMP_Contact__c" or "DMP_Account__c"
-    - csv_path = "output/DMP_Contact_masked.csv"
+    Push masked CSV data back to Salesforce using Bulk API 2.0
     """
 
-    access_token = get_access_token()
-
+    session = get_salesforce_session()
+    instance_url = session["instance_url"]
     headers = {
-        "Authorization": f"Bearer {access_token}",
+        "Authorization": f"Bearer {session['access_token']}",
         "Content-Type": "application/json"
     }
 
-    # --------------------------------------------------------
-    # 1. Create UPDATE job
-    # --------------------------------------------------------
-    create_job_url = f"{INSTANCE_URL}/services/data/{API_VERSION}/jobs/ingest"
+    # 1️⃣ Create Bulk Job
+    job_url = f"{instance_url}/services/data/{API_VERSION}/jobs/ingest"
 
-    payload = {
-        "object": object_api_name,
-        "operation": "update",
+    job_payload = {
+        "object": object_name,
+        "operation": operation,
         "contentType": "CSV",
-        "lineEnding": "LF"
+        "lineEnding": "CRLF"
     }
 
-    job_resp = httpx.post(create_job_url, json=payload, headers=headers)
-    job = job_resp.json()
+    resp = httpx.post(job_url, headers=headers, json=job_payload)
+    resp.raise_for_status()
+    job_id = resp.json()["id"]
 
-    if "id" not in job:
-        raise Exception(f"Failed to create update job: {job}")
+    # 2️⃣ Upload CSV data
+    upload_url = f"{job_url}/{job_id}/batches"
 
-    job_id = job["id"]
-    print(f"📌 Created update job: {job_id}")
+    with open(csv_file_path, "rb") as f:
+        upload_headers = {
+            "Authorization": headers["Authorization"],
+            "Content-Type": "text/csv"
+        }
+        upload_resp = httpx.put(upload_url, headers=upload_headers, content=f)
+        upload_resp.raise_for_status()
 
-    # --------------------------------------------------------
-    # 2. Upload CSV file
-    # --------------------------------------------------------
-    upload_url = f"{create_job_url}/{job_id}/batches"
+    # 3️⃣ Close job
+    close_url = f"{job_url}/{job_id}"
+    close_payload = {"state": "UploadComplete"}
+    close_resp = httpx.patch(close_url, headers=headers, json=close_payload)
+    close_resp.raise_for_status()
 
-    df = pd.read_csv(csv_path)
-    # csv_data = df.to_csv(index=False)
-    csv_data = df.to_csv(index=False, lineterminator="\n")
-    upload_resp = httpx.put(upload_url, content=csv_data, headers={
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "text/csv"
-    })
-
-    if upload_resp.status_code not in (200, 201):
-        raise Exception(f"CSV upload failed: {upload_resp.text}")
-
-    print("📌 CSV Uploaded to Job")
-
-    # --------------------------------------------------------
-    # 3. Close the job
-    # --------------------------------------------------------
-    close_url = f"{create_job_url}/{job_id}"
-
-    close_resp = httpx.patch(close_url, json={"state": "UploadComplete"}, headers=headers)
-
-    print("📌 Job marked as UploadComplete")
-
-    # --------------------------------------------------------
-    # 4. Wait until job completes
-    # --------------------------------------------------------
+    # 4️⃣ Poll job status
+    status_url = close_url
     while True:
-        status = httpx.get(close_url, headers=headers).json()
-        state = status["state"]
-
-        print(f"⏳ Job Status: {state}")
+        status_resp = httpx.get(status_url, headers=headers)
+        status_resp.raise_for_status()
+        state = status_resp.json()["state"]
 
         if state in ("JobComplete", "Failed", "Aborted"):
-            break
+            return {
+                "job_id": job_id,
+                "state": state,
+                "stats": status_resp.json().get("numberRecordsProcessed"),
+            }
 
-        time.sleep(3)
-
-    print("📌 FINAL JOB STATUS:", state)
-
-    return status
+        time.sleep(10)
